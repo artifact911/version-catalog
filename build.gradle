@@ -1,22 +1,55 @@
-plugins {
-    id 'org.jetbrains.kotlin.jvm' version '2.4.21'
-}
 
-kotlin {
-    jvmToolchain(25)
+plugins {
+    id 'version-catalog'
+    id 'maven-publish'
 }
 
 group = 'com.artifact'
-version = '1.0-SNAPSHOT'
+version = '1.0.0-SNAPSHOT'
 
-repositories {
-    mavenCentral()
+def githubOwner = providers.gradleProperty('githubOwner').get()
+def githubRepo = providers.gradleProperty('githubRepo').get()
+
+catalog {
+    versionCatalog {
+        from(files('gradle/libs.versions.toml'))
+    }
 }
 
-dependencies {
-    testImplementation 'org.jetbrains.kotlin:kotlin-test'
-}
+publishing {
+    publications {
+        catalog(MavenPublication) {
+            artifactId = 'version-catalog'
+            from components.versionCatalog
+        }
+    }
 
-test {
-    useJUnitPlatform()
+    repositories {
+        // Локальный репозиторий для проверки
+        maven {
+            name = 'localRepo'
+            url = layout.buildDirectory.dir('repo')
+        }
+
+        // Maven Local
+        mavenLocal()
+
+        // GitHub Packages
+        maven {
+            name = 'GitHubPackages'
+            url = uri(
+                    "https://maven.pkg.github.com/${githubOwner}/${githubRepo}"
+            )
+
+            credentials {
+                username = providers.gradleProperty('gpr.user')
+                        .orElse(providers.environmentVariable('GITHUB_ACTOR'))
+                        .orNull
+
+                password = providers.gradleProperty('gpr.key')
+                        .orElse(providers.environmentVariable('GITHUB_TOKEN'))
+                        .orNull
+            }
+        }
+    }
 }
